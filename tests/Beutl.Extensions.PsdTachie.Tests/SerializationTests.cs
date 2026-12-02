@@ -45,7 +45,7 @@ public class SerializationTests
             IReadOnlyList<string> MissingFiles(Element clip)
             {
                 var scene = new Scene(1920, 1080, "Export");
-                scene.AddChild(clip);
+                scene.AddChild(clip, ElementOverlapHandling.Auto, true);
                 return ExportSourceValidator.GetMissingPaths(ExportSourceValidator.CollectRenderableSources(scene, MediaTime.Zero));
             }
 

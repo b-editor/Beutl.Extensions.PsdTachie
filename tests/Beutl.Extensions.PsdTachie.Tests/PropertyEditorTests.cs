@@ -448,7 +448,7 @@ public class PropertyEditorTests
         var scene = new Scene(1920, 1080, "Undo");
         var element = new Element { Length = { Value = MediaTime.FromSeconds(5) } };
         element.AddObject(drawable);
-        scene.AddChild(element);
+        scene.AddChild(element, ElementOverlapHandling.Auto, true);
         var sequence = new OperationSequenceGenerator();
         using var observer = new CoreObjectOperationObserver(null, scene, sequence);
         using var history = new HistoryManager(sequence);

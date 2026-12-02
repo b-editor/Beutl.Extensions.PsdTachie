@@ -1,6 +1,4 @@
 using Beutl.Composition;
-using Beutl.Configuration;
-using Beutl.Editor;
 using Beutl.Editor.Services;
 using Beutl.Engine;
 using Beutl.Graphics;
@@ -31,7 +29,7 @@ internal static class HeadlessScene
         {
             var element = new Element { Start = { Value = MediaTime.Zero }, Length = { Value = length }, ZIndex = { Value = layer++ } };
             element.AddObject(obj);
-            scene.AddChild(element);
+            scene.AddChild(element, ElementOverlapHandling.Auto, true);
         }
 
         return scene;
@@ -68,16 +66,23 @@ internal static class HeadlessScene
         TestContext.AddTestAttachment(path);
     }
 
-    // Splits through Beutl's timeline service and returns the newly added back half.
+    // Splits as Beutl's timeline does when no object maps its time to a source file, and returns the newly added back
+    // half. Beutl's split service is internal, so this makes the same calls: the back half is a copy that starts at the
+    // cut, and each half's splittable objects are told how far their start and length moved.
     public static Element Split(Scene scene, Element element, MediaTime at)
     {
-        string directory = Path.Combine(TestContext.CurrentContext.WorkDirectory, $"split-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(directory);
-        scene.Uri = new Uri(Path.Combine(directory, "split.scene"));
-        using var history = new HistoryManager(new OperationSequenceGenerator());
-        var existing = scene.Children.ToHashSet();
-        new ElementStructureService(history, new EditorConfig(), TestWaveDecoder.Registry).Split(scene, [element], at);
-        return scene.Children.Single(child => !existing.Contains(child));
+        MediaTime forward = at - element.Start.Value;
+        MediaTime backward = element.Length.Value - forward;
+        ObjectRegenerator.Regenerate(element, out Element back);
+        back.Start.Value = at;
+        back.Length.Value = backward;
+        scene.MoveChild(element.ZIndex.Value, element.Start.Value, forward, element, true);
+        scene.AddChild(back, ElementOverlapHandling.Auto, true);
+        foreach (ISplittable splittable in back.Objects.OfType<ISplittable>())
+            splittable.NotifySplitted(true, forward, -forward);
+        foreach (ISplittable splittable in element.Objects.OfType<ISplittable>())
+            splittable.NotifySplitted(false, MediaTime.Zero, -backward);
+        return back;
     }
 
     /// <summary>Asserts that two frames are identical, pixel for pixel, and that they show something.</summary>

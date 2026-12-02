@@ -1,12 +1,27 @@
+using Beutl.Engine;
 using Beutl.Extensions.PsdTachie.Graphics;
 using Beutl.Media.Source;
 using Beutl.ProjectSystem;
 
 namespace Beutl.Extensions.PsdTachie.Tests;
 
-// The timeline's "元の長さに変更" and the clamp-to-original-length setting read these values through Element.
+// The timeline's "オリジナルの長さに変更" and the clamp-to-original-length setting ask each of the element's objects for
+// these values.
 public class OriginalDurationTests
 {
+    private static bool TryGetElementDuration(Element element, out MediaTime duration)
+    {
+        foreach (EngineObject obj in element.Objects)
+        {
+            if (obj is IOriginalDurationProvider provider && provider.HasOriginalDuration()
+                && provider.TryGetOriginalDuration(out duration, TestWaveDecoder.Registry))
+                return true;
+        }
+
+        duration = default;
+        return false;
+    }
+
     private static SoundSource WriteSilence(double seconds)
     {
         string path = Path.Combine(TestContext.CurrentContext.WorkDirectory, $"voice-{Guid.NewGuid():N}.wav");
@@ -25,8 +40,7 @@ public class OriginalDurationTests
         var element = new Element { Length = { Value = MediaTime.FromSeconds(10) } };
         element.AddObject(drawable);
 
-        Assert.That(element.HasOriginalDuration(), Is.True);
-        Assert.That(element.TryGetOriginalDuration(out MediaTime duration, TestWaveDecoder.Registry), Is.True);
+        Assert.That(TryGetElementDuration(element, out MediaTime duration), Is.True);
         Assert.That(duration, Is.EqualTo(MediaTime.FromSeconds(2.5)));
     }
 

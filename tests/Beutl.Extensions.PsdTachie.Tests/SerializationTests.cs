@@ -3,6 +3,7 @@ using Beutl.Animation;
 using Beutl.Composition;
 using Beutl.Editor;
 using Beutl.Extensions.PsdTachie.Graphics;
+using Beutl.Extensions.PsdTachie.Psd;
 using Beutl.ProjectSystem;
 using Beutl.Serialization;
 
@@ -66,6 +67,53 @@ public class SerializationTests
         var legacy = new JsonObject { ["Source"] = path };
         var drawable = (PsdTachieDrawable)CoreSerializer.DeserializeFromJsonObject(legacy, typeof(PsdTachieDrawable));
         Assert.That(drawable.Source.Value!.Uri.LocalPath, Is.EqualTo(path));
+    }
+
+    [Test]
+    public void SourceInASharedMediaFolderIsSavedAsASharedReferenceAndKeepsAFileUriInMemory()
+    {
+        DirectoryInfo root = Directory.CreateTempSubdirectory();
+        try
+        {
+            string first = root.CreateSubdirectory("first").FullName;
+            string second = root.CreateSubdirectory("second").FullName;
+            Directory.CreateDirectory(Path.Combine(first, "chars"));
+            Directory.CreateDirectory(Path.Combine(second, "chars"));
+            const string name = "立ち絵 #1.psd";
+            string testData = Path.Combine(TestContext.CurrentContext.TestDirectory, "TestData", "tachie_rle.psd");
+            File.Copy(testData, Path.Combine(first, "chars", name));
+            File.Copy(testData, Path.Combine(second, "chars", name));
+            string defaultRoot = root.CreateSubdirectory("default").FullName;
+            var onFirst = new SharedMediaFolders([new("footage", first)], defaultRoot);
+            var onSecond = new SharedMediaFolders([new("footage", second)], defaultRoot);
+
+            var drawable = new PsdTachieDrawable();
+            drawable.Source.Value = new TachieFileSource(new Uri(Path.Combine(first, "chars", name)));
+
+            JsonObject saved;
+            using (SharedMediaFolders.Use(onFirst))
+            {
+                saved = CoreSerializer.SerializeToJsonObject(drawable,
+                    new CoreSerializerOptions { BaseUri = new Uri(Path.Combine(root.FullName, "project", "tachie.belm")) });
+            }
+
+            Assert.That(saved["Source"]!.GetValue<string>(), Does.StartWith("beutl-media:footage/chars/"));
+
+            using (SharedMediaFolders.Use(onSecond))
+            {
+                var restored = (PsdTachieDrawable)CoreSerializer.DeserializeFromJsonObject(saved, typeof(PsdTachieDrawable));
+                string expected = Path.Combine(second, "chars", name);
+                Assert.That(restored.Source.Value!.Uri.LocalPath, Is.EqualTo(expected));
+                Assert.That(restored.Source.Value.LocalPath, Is.EqualTo(expected));
+                using var resource = restored.ToResource(CompositionContext.Default);
+                Assert.That(resource.Loaded?.Path, Is.EqualTo(expected));
+                Assert.That(resource.Frame, Is.Not.Null);
+            }
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
     }
 
     [Test]

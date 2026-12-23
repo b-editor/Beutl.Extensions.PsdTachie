@@ -9,9 +9,8 @@ using Beutl.Serialization;
 namespace Beutl.Extensions.PsdTachie.Tests;
 
 // Renders the drawable through Beutl's own scene pipeline. The 64x48 fixture is centred in a 1920x1080
-// scene, so a PSD pixel (x, y) lands on scene pixel (928 + x, 516 + y). Bitmaps are drawn with the same
-// Mitchell filter as Beutl's own images, which blends about 1/18 of each neighbour into edge pixels, so
-// exact colours are checked away from layer edges.
+// scene, so a PSD pixel (x, y) lands on scene pixel (928 + x, 516 + y). Bitmaps are sampled as Beutl's own
+// images are: at 1:1 on the pixel grid the PSD's pixels are copied, so layer edges stay sharp.
 public class PsdTachieRenderTests
 {
     private const int OriginX = (1920 - 64) / 2;
@@ -50,6 +49,9 @@ public class PsdTachieRenderTests
 
         HeadlessScene.AssertColor(PsdPixel(frame, 1, 1), s_background);
         HeadlessScene.AssertColor(PsdPixel(frame, 20, 25), (220, 40, 40));
+        // The body starts at column 10, with no blend into the column before it.
+        HeadlessScene.AssertColor(PsdPixel(frame, 9, 25), s_background, tolerance: 1);
+        HeadlessScene.AssertColor(PsdPixel(frame, 10, 25), (220, 40, 40), tolerance: 1);
         // The clipped multiply shadow only darkens the body.
         HeadlessScene.AssertColor(PsdPixel(frame, 20, 35), (110, 20, 40), tolerance: 6);
         // '!' layers are shown even though the PSD saved them hidden.

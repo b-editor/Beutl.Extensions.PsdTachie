@@ -13,6 +13,7 @@ using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Beutl.Editor;
+using Beutl.Editor.Components.PropertyEditors.Views;
 using Beutl.Editor.Observers;
 using Beutl.Extensibility;
 using Beutl.Extensions.PsdTachie.Editors;
@@ -115,7 +116,7 @@ public class PropertyEditorTests
                 window.Width = width;
                 Dispatcher.UIThread.RunJobs();
                 TreeView tree = editor.GetVisualDescendants().OfType<TreeView>().Single();
-                DockPanel assigned = LayerRow(editor, "📁 口", "半開き");
+                DockPanel assigned = LayerRow(editor, "口", "半開き");
                 ComboBox shape = ShapeBox(assigned);
                 Assert.That(shape.Theme, Is.SameAs(editor.FindResource("LiteComboBoxStyle")));
                 Image thumbnail = assigned.GetVisualDescendants().OfType<Image>().Single();
@@ -148,7 +149,7 @@ public class PropertyEditorTests
         Assert.That(presets.IsVisible, Is.True);
         presets.SelectedItem = "表情01";
         Dispatcher.UIThread.RunJobs();
-        DockPanel eye = LayerRow(editor, "📁 目", "07-1");
+        DockPanel eye = LayerRow(editor, "目", "07-1");
         Assert.That(eye.GetVisualDescendants().OfType<RadioButton>().Single().IsChecked, Is.True);
         Assert.That(drawable.Layers.Value, Does.Contain("+顔/*02b"));
         var thumbnail = (Bitmap)eye.GetVisualDescendants().OfType<Image>().Single().Source!;
@@ -187,7 +188,7 @@ public class PropertyEditorTests
         Assert.That(drawable.Layers.Value, Is.EqualTo("+非表示"));
         Assert.That(image.Source, Is.SameAs(thumbnail), "Visibility changes reuse the thumbnail.");
 
-        DockPanel shadow = LayerRow(editor, "📁 体", "影");
+        DockPanel shadow = LayerRow(editor, "体", "影");
         var translucent = (Bitmap)shadow.GetVisualDescendants().OfType<Image>().Single().Source!;
         Assert.That(FirstPixel(translucent), Is.EqualTo(new SKColor(0, 0, 255, 128)), "Layer masks are applied in layer coordinates.");
         var half = (Bitmap)FindToggle<CheckBox>(editor, "半透明").GetVisualDescendants().OfType<Image>().Single().Source!;
@@ -195,7 +196,7 @@ public class PropertyEditorTests
 
         var background = (Bitmap)FindToggle<CheckBox>(editor, "背景").GetVisualDescendants().OfType<Image>().Single().Source!;
         Assert.That(background.PixelSize, Is.EqualTo(new PixelSize(56, 42)), "Thumbnails are bounded and keep their aspect ratio.");
-        Assert.That(FindToggle<CheckBox>(editor, "📁 体").GetVisualDescendants().OfType<Image>(), Is.Empty);
+        Assert.That(FindToggle<CheckBox>(editor, "体").GetVisualDescendants().OfType<Image>(), Is.Empty);
         window.Close();
     }
 
@@ -244,12 +245,12 @@ public class PropertyEditorTests
         Assert.That(drawable.Layers.Value, Is.EqualTo("+非表示"));
 
         // A forced '!' layer cannot be switched off.
-        Assert.That(FindToggle<CheckBox>(editor, "📁 体").IsEnabled, Is.True);
+        Assert.That(FindToggle<CheckBox>(editor, "体").IsEnabled, Is.True);
         Assert.That(FindToggle<CheckBox>(editor, "輪郭").IsEnabled, Is.False);
 
         // Choosing a radio layer turns its radio siblings off.
         TreeViewItem eyes = editor.GetVisualDescendants().OfType<TreeViewItem>()
-            .First(i => i.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == "📁 目"));
+            .First(i => i.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == "目"));
         eyes.IsExpanded = true;
         Dispatcher.UIThread.RunJobs();
         RadioButton closed = FindToggle<RadioButton>(eyes, "閉じ");
@@ -306,6 +307,43 @@ public class PropertyEditorTests
         Assert.That(tree.TranslatePoint(new Point(tree.Bounds.Width, 0), editor)!.Value.X, Is.EqualTo(editor.Bounds.Width - 8));
     }
 
+    [AvaloniaTest]
+    public void InTheElementPanelAHeadingOpensAndClosesTheTree()
+    {
+        PsdTachieDrawable drawable = CreateDrawable();
+        var adapter = new EnginePropertyAdapter<string>(drawable.Layers, drawable);
+        var context = new PsdEditorContext<string>(new PsdPropertyEditorExtension(), adapter, PsdEditorKind.LayerState);
+        var editor = new PsdLayerTreeEditor(context);
+        PropertyFieldsPanel panel = Show(new PropertyFieldsPanel { Margin = new Thickness(8), Children = { editor } });
+
+        ToggleButton heading = editor.GetVisualDescendants().OfType<ToggleButton>().Single(t => t.Content as string == "レイヤー");
+        TreeView tree = editor.GetVisualDescendants().OfType<TreeView>().Single();
+        Assert.That(heading.Theme, Is.SameAs(editor.FindResource("PropertyFieldExpanderToggleButton")));
+        // The heading and what it opens fill the panel, as the fields around them do.
+        foreach (Control control in new Control[] { heading, tree })
+        {
+            Assert.That(control.TranslatePoint(default, panel)!.Value.X, Is.EqualTo(0));
+            Assert.That(control.Bounds.Width, Is.EqualTo(panel.Bounds.Width));
+        }
+
+        LayerRow(editor, "口", "開き");
+        var window = (Window)TopLevel.GetTopLevel(editor)!;
+        foreach (ThemeVariant theme in new[] { ThemeVariant.Light, ThemeVariant.Dark })
+        {
+            window.RequestedThemeVariant = theme;
+            Dispatcher.UIThread.RunJobs();
+            using var frame = window.CaptureRenderedFrame();
+            string directory = Path.Combine(TestContext.CurrentContext.WorkDirectory, "rendered");
+            Directory.CreateDirectory(directory);
+            frame!.Save(Path.Combine(directory, $"psd-field-{theme}.png"), new PngBitmapEncoderOptions());
+        }
+
+        heading.IsChecked = false;
+        Dispatcher.UIThread.RunJobs();
+        Assert.That(tree.IsEffectivelyVisible, Is.False);
+        window.Close();
+    }
+
     // The row of a layer inside a group, expanding the group first.
     private static DockPanel LayerRow(Control editor, string group, string layer)
     {
@@ -354,8 +392,8 @@ public class PropertyEditorTests
     {
         PsdTachieDrawable drawable = CreateDrawable();
         PsdLayerTreeEditor editor = ShowTree(drawable);
-        DockPanel open = LayerRow(editor, "📁 口", "開き");
-        DockPanel half = LayerRow(editor, "📁 口", "半開き");
+        DockPanel open = LayerRow(editor, "口", "開き");
+        DockPanel half = LayerRow(editor, "口", "半開き");
         Assert.That(Shown(open), Is.Null);
 
         Hover(open);
@@ -395,7 +433,7 @@ public class PropertyEditorTests
 
         double Right(DockPanel row) => ShapeBox(row).TranslatePoint(new Point(ShapeBox(row).Bounds.Width, 0), tree)!.Value.X;
 
-        DockPanel nested = LayerRow(editor, "📁 口", "開き");
+        DockPanel nested = LayerRow(editor, "口", "開き");
         DockPanel top = editor.GetVisualDescendants().OfType<DockPanel>()
             .First(p => p.Children.OfType<ComboBox>().Any() && p.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == "非表示"));
         Assert.That(Right(nested), Is.EqualTo(Right(top)));
@@ -407,8 +445,8 @@ public class PropertyEditorTests
     {
         PsdTachieDrawable drawable = CreateDrawable();
         PsdLayerTreeEditor editor = ShowTree(drawable);
-        DockPanel open = LayerRow(editor, "📁 口", "開き");
-        DockPanel half = LayerRow(editor, "📁 口", "半開き");
+        DockPanel open = LayerRow(editor, "口", "開き");
+        DockPanel half = LayerRow(editor, "口", "半開き");
 
         Choose(open, "開いた口");
         Choose(half, "開いた口");
@@ -426,8 +464,8 @@ public class PropertyEditorTests
         PsdTachieDrawable drawable = CreateDrawable();
         drawable.EyeOpen.Value = "目/*開き";
         PsdLayerTreeEditor editor = ShowTree(drawable);
-        DockPanel open = LayerRow(editor, "📁 目", "開き");
-        DockPanel closed = LayerRow(editor, "📁 目", "閉じ");
+        DockPanel open = LayerRow(editor, "目", "開き");
+        DockPanel closed = LayerRow(editor, "目", "閉じ");
         Assert.That(Shown(open), Is.EqualTo("開いた目"));
         Assert.That(Shown(closed), Is.Null);
 
@@ -455,7 +493,7 @@ public class PropertyEditorTests
         using IDisposable subscription = history.Subscribe(observer);
 
         PsdLayerTreeEditor editor = ShowTree(drawable, new HistoryVisitor(history));
-        Choose(LayerRow(editor, "📁 口", "閉じ"), "閉じた口");
+        Choose(LayerRow(editor, "口", "閉じ"), "閉じた口");
         Assert.That((drawable.MouthClosed.Value, drawable.MouthOpen.Value), Is.EqualTo(("口/*閉じ", "")));
 
         Assert.That(history.Undo(), Is.True);

@@ -20,6 +20,8 @@ using Avalonia.VisualTree;
 using Beutl.Engine;
 using Beutl.Extensions.PsdTachie.Graphics;
 using Beutl.Extensions.PsdTachie.Psd;
+using FluentIcons.Avalonia.Fluent;
+using FluentIcons.Common;
 using SkiaSharp;
 
 namespace Beutl.Extensions.PsdTachie.Editors;
@@ -50,6 +52,7 @@ internal sealed class PsdLayerTreeEditor : UserControl
     private readonly TreeView _tree;
     private readonly ComboBox _presets;
     private readonly TextBlock _messageText;
+    private readonly StackPanel _body;
     private readonly ObservableCollection<LayerNode> _roots = [];
     private readonly List<LayerNode> _nodes = [];
     private LoadedPsd? _loaded;
@@ -68,9 +71,10 @@ internal sealed class PsdLayerTreeEditor : UserControl
             ItemTemplate = new FuncTreeDataTemplate<LayerNode>(BuildNodeView, node => node.Children),
         };
         ScrollViewer.SetHorizontalScrollBarVisibility(_tree, ScrollBarVisibility.Disabled);
-        _messageText = new TextBlock { TextWrapping = Avalonia.Media.TextWrapping.Wrap, Opacity = 0.7 };
+        _messageText = EditorLayout.WithResource(
+            new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap }, TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush");
 
-        _presets = new ComboBox { PlaceholderText = "表情セットを適用", IsVisible = false, Margin = new Thickness(0, 0, 0, 4) };
+        _presets = new ComboBox { PlaceholderText = "表情セットを適用", IsVisible = false, HorizontalAlignment = HorizontalAlignment.Stretch };
         AutomationProperties.SetName(_presets, "表情セットを適用");
         _presets.SelectionChanged += (_, _) =>
         {
@@ -81,18 +85,21 @@ internal sealed class PsdLayerTreeEditor : UserControl
                 _presets.SelectedIndex = -1;
             }
         };
-        var resetButton = new Button { Content = "初期状態に戻す", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 0) };
+        var resetButton = new Button { Content = "初期状態に戻す", HorizontalAlignment = HorizontalAlignment.Left };
         resetButton.Click += (_, _) => _context.SetAndCommit("", "立ち絵のレイヤーを初期状態に戻す");
 
-        Content = EditorLayout.WithHeader(
-            context.Adapter.DisplayName,
-            "チェックしたレイヤーを表示します。名前が * で始まるレイヤーは兄弟の中から1つだけ、! で始まるレイヤーは常に表示されます。レイヤーにポインターを合わせると、右側で口パク・まばたきに使う形を選べます。",
-            new StackPanel { Children = { _messageText, _presets, _tree, resetButton } });
+        _body = new StackPanel { Spacing = 8, Children = { _messageText, _presets, _tree, resetButton } };
     }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
+        // Where the editor is shown decides how its header looks, and is known only now.
+        Content ??= EditorLayout.WithHeader(
+            this,
+            _context.Adapter.DisplayName,
+            "チェックしたレイヤーを表示します。名前が * で始まるレイヤーは兄弟の中から1つだけ、! で始まるレイヤーは常に表示されます。レイヤーにポインターを合わせると、右側で口パク・まばたきに使う形を選べます。",
+            _body);
         _drawable = _context.Drawable;
         if (_drawable != null)
         {
@@ -266,13 +273,14 @@ internal sealed class PsdLayerTreeEditor : UserControl
         ToolTip.SetTip(toggle, node.Layer.DisplayName);
         var label = new TextBlock
         {
-            Text = node.Layer.IsGroup ? $"📁 {node.Layer.DisplayName}" : node.Layer.DisplayName,
+            Text = node.Layer.DisplayName,
             VerticalAlignment = VerticalAlignment.Center,
-            TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis,
+            TextTrimming = TextTrimming.CharacterEllipsis,
         };
+        Control picture;
         if (node.Layer.IsGroup)
         {
-            toggle.Content = label;
+            picture = new FluentIcon { Icon = Icon.Folder, FontSize = 16, VerticalAlignment = VerticalAlignment.Center };
         }
         else
         {
@@ -280,22 +288,23 @@ internal sealed class PsdLayerTreeEditor : UserControl
             {
                 Width = 28,
                 Height = 28,
-                Margin = new Thickness(0, 0, 6, 0),
                 Padding = new Thickness(1),
                 VerticalAlignment = VerticalAlignment.Center,
-                Background = new SolidColorBrush(Colors.Gray, 0.2),
-                BorderBrush = new SolidColorBrush(Colors.Gray, 0.5),
                 BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(2),
+                CornerRadius = new CornerRadius(4),
                 Child = new Image { Source = node.Thumbnail, Stretch = Stretch.Uniform },
             };
-            Grid.SetColumn(label, 1);
-            toggle.Content = new Grid
-            {
-                ColumnDefinitions = new ColumnDefinitions("Auto,*"),
-                Children = { thumbnail, label },
-            };
+            EditorLayout.WithResource(thumbnail, Border.BackgroundProperty, "SubtleFillColorSecondaryBrush");
+            picture = EditorLayout.WithResource(thumbnail, Border.BorderBrushProperty, "ControlStrokeColorDefaultBrush");
         }
+
+        Grid.SetColumn(label, 1);
+        toggle.Content = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("Auto,*"),
+            ColumnSpacing = 6,
+            Children = { picture, label },
+        };
 
         // The shape the layer stands for: lip sync and blinking switch it, whatever its check says.
         var shape = new ComboBox
@@ -334,7 +343,7 @@ internal sealed class PsdLayerTreeEditor : UserControl
         };
         ShowStored();
 
-        var view = new DockPanel { Background = Avalonia.Media.Brushes.Transparent };
+        var view = new DockPanel { Background = Brushes.Transparent };
         DockPanel.SetDock(shape, Dock.Right);
         view.Children.Add(shape);
         view.Children.Add(toggle);

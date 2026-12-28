@@ -28,6 +28,12 @@
     </ItemGroup>
 
     <ItemGroup>
+        <!-- The icons Beutl's own property panel uses. Beutl ships them, so the SDK compiles against Beutl's version and
+             leaves them out of the output and the package: at run time the extension uses Beutl's copies. -->
+        <BeutlHostPackageReference Include="FluentIcons.Avalonia.Fluent" />
+    </ItemGroup>
+
+    <ItemGroup>
         <None Include="..\..\assets\icon.png" Pack="true" PackagePath="\" Visible="false" />
     </ItemGroup>
 </Project>

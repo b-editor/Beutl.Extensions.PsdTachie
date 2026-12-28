@@ -12,6 +12,8 @@
         <PackageReference Include="NUnit" Version="4.5.1" />
         <PackageReference Include="NUnit3TestAdapter" Version="5.0.0" />
         <PackageReference Include="Avalonia.Headless.NUnit" Version="12.2.2" />
+        <!-- Beutl provides the icons at run time; the tests load them themselves. -->
+        <PackageReference Include="FluentIcons.Avalonia.Fluent" Version="2.1.348" />
     </ItemGroup>
 
     <ItemGroup>
